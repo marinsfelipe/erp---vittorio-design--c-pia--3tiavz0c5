@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { bomsService } from '@/services/boms'
-import type { Bom, BomItem } from '@/types/erp'
+import { componentesService } from '@/services/componentes'
+import type { Bom, BomItem, Componente } from '@/types/erp'
 import { montarArvore, explodirItensCompra, montarContextoCusto } from '@/utils/bomTree'
 import { formatBRL, formatNumber } from '@/utils/formatters'
 import { Button } from '@/components/ui/button'
@@ -58,12 +59,18 @@ export default function ListaComprasPage() {
   const [isLoading, setIsLoading] = useState(true)
   const [searchTerm, setSearchTerm] = useState('')
   const [selectedFornecedorFilter, setSelectedFornecedorFilter] = useState<string>('todos')
+  // Custo vivo: cadastro de Componentes carregado UMA vez (listagem única).
+  const [componentes, setComponentes] = useState<Componente[]>([])
 
   const loadData = async () => {
     setIsLoading(true)
     try {
-      const allBoms = await bomsService.getAll()
+      const [allBoms, allComponentes] = await Promise.all([
+        bomsService.getAll(),
+        componentesService.getAll(),
+      ])
       setBoms(allBoms)
+      setComponentes(allComponentes)
 
       // Carregar TODOS os itens em UMA listagem única (evita rajada 429)
       const itemsMap = await bomsService.getAllItemsGrouped()
@@ -91,8 +98,16 @@ export default function ListaComprasPage() {
   }, [])
 
   // Contexto aninhado para a rolagem descer nos sub-BOMs (explosão SEMPRE
-  // custo puro — nenhum percentual em nível intermediário).
-  const contextoCusto = useMemo(() => montarContextoCusto(bomsItemsMap, boms), [bomsItemsMap, boms])
+  // custo puro — nenhum percentual em nível intermediário). Custo vivo: o custo
+  // das folhas componente_terceiros vem do cadastro atual de Componentes.
+  const custoPorComponenteId = useMemo(
+    () => new Map(componentes.map((c) => [c.id, Number(c.custo_unitario) || 0])),
+    [componentes],
+  )
+  const contextoCusto = useMemo(
+    () => montarContextoCusto(bomsItemsMap, boms, custoPorComponenteId),
+    [bomsItemsMap, boms, custoPorComponenteId],
+  )
 
   const handleToggleSelectAll = (select: boolean) => {
     const updated: Record<string, boolean> = {}

@@ -1,8 +1,16 @@
 import React, { useState, useEffect, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { bomsService } from '@/services/boms'
+import { componentesService } from '@/services/componentes'
 import { parametrosService } from '@/services/parametros'
-import type { Bom, BomItem, Parametro, OrigemPrecoTabela, TipoSobrepreco } from '@/types/erp'
+import type {
+  Bom,
+  BomItem,
+  Componente,
+  Parametro,
+  OrigemPrecoTabela,
+  TipoSobrepreco,
+} from '@/types/erp'
 import { LABEL_ORIGEM_NCM } from '@/types/erp'
 import { formatBRL, formatPercent } from '@/utils/formatters'
 import { montarArvore, calcularCustoConsolidado, montarContextoCusto } from '@/utils/bomTree'
@@ -38,6 +46,7 @@ import {
 } from '@/components/ui/dialog'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import ImportarPrecosDialog from '@/components/precos/ImportarPrecosDialog'
+import RecalcularPrecosDialog from '@/components/precos/RecalcularPrecosDialog'
 import ClassificarNcmLoteButton from '@/components/precos/ClassificarNcmLoteButton'
 import NcmCell from '@/components/precos/NcmCell'
 import CestCell from '@/components/precos/CestCell'
@@ -78,6 +87,8 @@ export default function TabelaPrecosPage() {
   const podeAdmin = perfil === 'admin'
   const [boms, setBoms] = useState<Bom[]>([])
   const [parametros, setParametros] = useState<Parametro[]>([])
+  // Custo vivo: cadastro de Componentes carregado UMA vez (listagem única).
+  const [componentes, setComponentes] = useState<Componente[]>([])
   const [bomItemsCache, setBomItemsCache] = useState<Record<string, BomItem[]>>({})
   const [isLoading, setIsLoading] = useState(true)
   const [searchTerm, setSearchTerm] = useState('')
@@ -95,15 +106,20 @@ export default function TabelaPrecosPage() {
   const [precoManualInput, setPrecoManualInput] = useState<string>('')
   const [isSaving, setIsSaving] = useState(false)
 
+  // Recalcular preços em lote (admin-only)
+  const [recalcOpen, setRecalcOpen] = useState(false)
+
   const loadData = async () => {
     setIsLoading(true)
     try {
-      const [todosBoms, todosParams] = await Promise.all([
+      const [todosBoms, todosParams, allComponentes] = await Promise.all([
         bomsService.getAll(),
         parametrosService.getAll(),
+        componentesService.getAll(),
       ])
       setBoms(todosBoms)
       setParametros(todosParams)
+      setComponentes(allComponentes)
 
       // Carrega TODOS os itens em UMA listagem única (evita rajada 429)
       setBomItemsCache(await bomsService.getAllItemsGrouped())
@@ -131,8 +147,13 @@ export default function TabelaPrecosPage() {
   // Contexto aninhado para o custo descer nos sub-BOMs (explosão SEMPRE custo
   // puro — os percentuais incidem UMA VEZ, só no markup divisor da raiz).
   const contextoCusto = useMemo(
-    () => montarContextoCusto(bomItemsCache, boms),
-    [bomItemsCache, boms],
+    () =>
+      montarContextoCusto(
+        bomItemsCache,
+        boms,
+        new Map(componentes.map((c) => [c.id, Number(c.custo_unitario) || 0])),
+      ),
+    [bomItemsCache, boms, componentes],
   )
 
   // Consolidação das linhas de produtos
@@ -452,6 +473,17 @@ export default function TabelaPrecosPage() {
           </Link>
           <ImportarPrecosDialog onImported={loadData} />
           <ClassificarNcmLoteButton boms={boms} onConcluido={loadData} podeAdmin={podeAdmin} />
+          {podeAdmin && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setRecalcOpen(true)}
+              className="gap-2 text-xs border-primary/30 text-primary hover:bg-primary/10"
+            >
+              <Calculator className="h-3.5 w-3.5" />
+              Recalcular preços
+            </Button>
+          )}
         </div>
       </div>
 
@@ -974,6 +1006,15 @@ export default function TabelaPrecosPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Recalcular preços em lote (admin-only): preview, seleção e gravação em série */}
+      <RecalcularPrecosDialog
+        open={recalcOpen}
+        onOpenChange={setRecalcOpen}
+        rows={rowsFiltradas}
+        pMap={pMap}
+        onConcluido={loadData}
+      />
     </div>
   )
 }

@@ -122,9 +122,15 @@ export default function BomEditorPage() {
 
   // Árvore multi-nível: rolagem recursiva a partir da raiz produto_final.
   const arvore = useMemo(() => montarArvore(bom, items), [bom, items])
+  // Custo vivo: custo das folhas componente_terceiros vem do cadastro ATUAL de
+  // Componentes (não do snapshot gravado no item da BOM).
+  const custoPorComponenteId = useMemo(
+    () => new Map(availableComponents.map((c) => [c.id, Number(c.custo_unitario) || 0])),
+    [availableComponents],
+  )
   const contextoCusto = useMemo(
-    () => montarContextoCusto(itensPorBom, todosBoms),
-    [itensPorBom, todosBoms],
+    () => montarContextoCusto(itensPorBom, todosBoms, custoPorComponenteId),
+    [itensPorBom, todosBoms, custoPorComponenteId],
   )
   const custoConsolidado = useMemo(
     () => calcularCustoConsolidado(arvore.root, contextoCusto),
@@ -218,7 +224,7 @@ export default function BomEditorPage() {
     // Referência de SUB-BOM: o código escolhido é o SKU raiz de outro BOM →
     // grava como referência de sub-BOM (sem duplicar os filhos daquele BOM), e
     // o custo desce pela explosão do sub-BOM no contexto de custo.
-    const ctx = montarContextoCusto(itensPorBom, todosBoms)
+    const ctx = montarContextoCusto(itensPorBom, todosBoms, custoPorComponenteId)
     const codigoSubBom = (selectedComp?.codigo ?? fabCodigo).trim().toUpperCase()
     const ehSubBom =
       !!codigoSubBom &&

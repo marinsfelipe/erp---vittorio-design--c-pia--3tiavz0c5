@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { bomsService } from '@/services/boms'
+import { componentesService } from '@/services/componentes'
 import { parametrosService } from '@/services/parametros'
 import { calcularMarkupDivisor, montarPercentuais } from '@/utils/pricing'
-import type { Bom, BomItem, Parametro } from '@/types/erp'
+import type { Bom, BomItem, Componente, Parametro } from '@/types/erp'
 import { montarArvore, calcularCustoConsolidado, montarContextoCusto } from '@/utils/bomTree'
 import { formatBRL, formatPercent } from '@/utils/formatters'
 import { Button } from '@/components/ui/button'
@@ -45,6 +46,8 @@ export default function PrecificacaoPage() {
   // custo descer nos sub-BOMs. Sem ele, submontagem entraria com custo zerado.
   const [todosBoms, setTodosBoms] = useState<Bom[]>([])
   const [itensPorBom, setItensPorBom] = useState<Record<string, BomItem[]>>({})
+  // Custo vivo: cadastro de Componentes carregado UMA vez (listagem única).
+  const [componentes, setComponentes] = useState<Componente[]>([])
   const [parametros, setParametros] = useState<Parametro[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
@@ -57,15 +60,17 @@ export default function PrecificacaoPage() {
   const loadInitialData = async () => {
     setIsLoading(true)
     try {
-      const [allBoms, allParams, itemsGrouped] = await Promise.all([
+      const [allBoms, allParams, itemsGrouped, allComponentes] = await Promise.all([
         bomsService.getAll(),
         parametrosService.getAll(),
         bomsService.getAllItemsGrouped(),
+        componentesService.getAll(),
       ])
       setBomsList(allBoms)
       setParametros(allParams)
       setTodosBoms(allBoms)
       setItensPorBom(itemsGrouped)
+      setComponentes(allComponentes)
 
       const pMap: Record<string, number> = {}
       allParams.forEach((p) => {
@@ -134,9 +139,13 @@ export default function PrecificacaoPage() {
   // explosão aninhada nos sub-BOMs. A explosão é SEMPRE custo puro: nenhum
   // percentual entra em nível intermediário (fim da taxa sobre taxa) — os
   // percentuais incidem UMA VEZ, só aqui, no markup divisor sobre a raiz.
+  const custoPorComponenteId = useMemo(
+    () => new Map(componentes.map((c) => [c.id, Number(c.custo_unitario) || 0])),
+    [componentes],
+  )
   const contextoCusto = useMemo(
-    () => montarContextoCusto(itensPorBom, todosBoms),
-    [itensPorBom, todosBoms],
+    () => montarContextoCusto(itensPorBom, todosBoms, custoPorComponenteId),
+    [itensPorBom, todosBoms, custoPorComponenteId],
   )
   const custoConsolidado = useMemo(
     () =>

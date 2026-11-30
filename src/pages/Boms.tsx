@@ -129,7 +129,13 @@ export default function BomsPage() {
       // Computado em CONST local (não em estado): a closure de loadData captura
       // o valor da própria carga — em recargas (ex.: posAplicar do lote) o
       // estado antigo seria nulo/obsoleto.
-      const contextoCustoLocal = montarContextoCusto(itemsMap, allBoms)
+      // Custo vivo: mapa componente_id -> custo ATUAL do cadastro de Componentes.
+      // Mudou o preço do componente de terceiros, o custo consolidado recalcula
+      // na hora (fallback para o snapshot do item quando o id não está no mapa).
+      const custoPorComponenteId = new Map(
+        allComponentes.map((c) => [c.id, Number(c.custo_unitario) || 0]),
+      )
+      const contextoCustoLocal = montarContextoCusto(itemsMap, allBoms, custoPorComponenteId)
 
       const bomsWithStats: BomWithStats[] = allBoms.map((bom) => {
         const items: BomItem[] = itemsMap[bom.id] || []
