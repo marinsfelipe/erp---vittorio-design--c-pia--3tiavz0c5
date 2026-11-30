@@ -62,6 +62,13 @@ export interface ContextoCustoBoms {
   custoPorSku: Map<string, number>
   /** SKU do BOM (caixa alta) -> o registro do BOM (dados da raiz: nome, categoria). */
   bomPorSku: Map<string, Bom>
+  /**
+   * Opcional: componente_id -> custo ATUAL do cadastro de Componentes.
+   * Quando informado, o custo de folhas componente_terceiros é resolvido
+   * pelo cadastro vivo (não pelo custo congelado no item da BOM) — mudar o
+   * preço do componente reflete imediatamente no custo calculado.
+   */
+  custoPorComponenteId?: Map<string, number>
 }
 
 /** Monta o contexto a partir das duas listagens únicas (BOMs + itens agrupados).
@@ -69,6 +76,7 @@ export interface ContextoCustoBoms {
 export function montarContextoCusto(
   itensGrouped: Record<string, BomItem[]>,
   boms: Bom[],
+  custoPorComponenteId?: Map<string, number>,
 ): ContextoCustoBoms {
   const itensPorSku = new Map<string, BomItem[]>()
   const bomPorSku = new Map<string, Bom>()
@@ -77,7 +85,7 @@ export function montarContextoCusto(
     itensPorSku.set(sku, itensGrouped[bom.id] || [])
     bomPorSku.set(sku, bom)
   }
-  return { itensPorSku, custoPorSku: new Map(), bomPorSku }
+  return { itensPorSku, custoPorSku: new Map(), bomPorSku, custoPorComponenteId }
 }
 
 function raizVirtualDe(sku: string, itens: BomItem[], ctx?: ContextoCustoBoms): BomItem {
@@ -140,6 +148,15 @@ export function calcularCustoUnitario(
 ): number {
   const tipo = node.item.item_tipo
   if (tipo === 'componente_terceiros') {
+    // Custo VIVO: se o contexto trouxe o cadastro de componentes, usa o custo
+    // atual do componente pelo componente_id (o custo gravado no item da BOM
+    // é só um snapshot da época em que a linha foi criada). Sem contexto,
+    // cai no snapshot gravado (fallback legado).
+    const compId = (node.item.componente_id || '').trim()
+    if (ctx?.custoPorComponenteId && compId) {
+      const vivo = ctx.custoPorComponenteId.get(compId)
+      if (vivo !== undefined) return Number(vivo) || 0
+    }
     return Number(node.item.custo_unitario) || 0
   }
   if (ctx && !ehRaiz) {
