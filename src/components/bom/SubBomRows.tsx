@@ -7,6 +7,7 @@ import {
   type ContextoCustoBoms,
   type TreeNode,
 } from '@/utils/bomTree'
+import { ordenarIrmaosPorGrupo } from '@/utils/bomOrdenacao'
 import { formatBRL } from '@/utils/formatters'
 import { Badge } from '@/components/ui/badge'
 import { ChevronDown, ChevronRight, ExternalLink, ListTree } from 'lucide-react'
@@ -76,7 +77,8 @@ export default function SubBomRows({
   }, [sku, contextoCusto])
 
   const bomSub = contextoCusto.bomPorSku.get(sku)
-  const filhos = arvore.root.children
+  // Mesma ordenação de exibição da árvore principal (grupo + sequencial), só na tela
+  const filhos = useMemo(() => ordenarIrmaosPorGrupo(arvore.root.children), [arvore.root])
 
   return (
     <div>

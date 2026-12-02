@@ -9,6 +9,7 @@ import {
   type ContextoCustoBoms,
   type TreeNode,
 } from '@/utils/bomTree'
+import { ordenarFilhosPorGrupo } from '@/utils/bomOrdenacao'
 import { formatBRL } from '@/utils/formatters'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
@@ -51,6 +52,12 @@ interface BomTreeViewProps {
  * código é raiz de outro BOM (sub-BOM) mostram um chevron próprio que
  * expande a SUB-LISTA daquele BOM dentro da árvore (somente leitura,
  * recursivo em múltiplos níveis, aninhamento com proteção de ciclo).
+ *
+ * ORDENAÇÃO DE EXIBIÇÃO (via ordenarFilhosPorGrupo, util bomOrdenacao):
+ * semi-acabados + KIT primeiro (numérico pelo sequencial do código),
+ * componentes internos em seguida (mesma lógica), componentes de terceiros
+ * por último (alfabético/numérico) — só na tela, sem tocar em gravação,
+ * cálculo de custo ou fórmula de markup.
  */
 export default function BomTreeView({
   bom,
@@ -74,6 +81,13 @@ export default function BomTreeView({
 
   const tree = useMemo(() => montarArvore(bom, items), [bom, items])
 
+  // Ordenação de EXIBIÇÃO (semi-acabados → internos → terceiros): nova árvore
+  // derivada, sem mutar os dados — custo e gravação continuam idênticos.
+  const treeOrdenada = useMemo(() => {
+    const bruta = montarArvore(bom, items)
+    return ordenarFilhosPorGrupo(bruta.root)
+  }, [bom, items])
+
   const expanded = expandedProp ?? expandedInterno
   const setExpanded = (next: Set<string>) => {
     if (onExpandedChange) onExpandedChange(next)
@@ -88,7 +102,13 @@ export default function BomTreeView({
   }
 
   const expandirTodos = () => {
-    setExpanded(new Set(tree.nodes.map((n) => n.item.id)))
+    const ids = new Set<string>()
+    const walk = (n: TreeNode) => {
+      ids.add(n.item.id)
+      n.children.forEach(walk)
+    }
+    walk(treeOrdenada)
+    setExpanded(ids)
   }
 
   const recolherTodos = () => {
@@ -284,7 +304,7 @@ export default function BomTreeView({
           Recolher tudo
         </Button>
       </div>
-      {renderNode(tree.root)}
+      {renderNode(treeOrdenada)}
       <div className="flex items-center justify-between px-3 py-2.5 bg-muted/40 text-sm">
         <span className="text-muted-foreground text-xs">
           Custo consolidado = rolagem recursiva de toda a árvore (soma de quantidade × custo
