@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import SubBomRows from '@/components/bom/SubBomRows'
 import type { Bom, BomItem } from '@/types/erp'
 import { labelTipoItem } from '@/types/erp'
 import {
@@ -46,7 +47,10 @@ interface BomTreeViewProps {
 /**
  * Árvore multi-nível do BOM: indentada por nível, expansível/recolhível,
  * com tipo, código, descrição, quantidade, custo unitário (calculado por
- * rolagem para itens fabricados) e custo total de cada item.
+ * rolagem para itens fabricados) e custo total de cada item. Itens cujo
+ * código é raiz de outro BOM (sub-BOM) mostram um chevron próprio que
+ * expande a SUB-LISTA daquele BOM dentro da árvore (somente leitura,
+ * recursivo em múltiplos níveis, aninhamento com proteção de ciclo).
  */
 export default function BomTreeView({
   bom,
@@ -60,6 +64,13 @@ export default function BomTreeView({
   contextoCusto,
 }: BomTreeViewProps) {
   const [expandedInterno, setExpandedInterno] = useState<Set<string>>(new Set())
+  const [subBomsAbertos, setSubBomsAbertos] = useState<Set<string>>(new Set())
+  const toggleSubBom = (id: string) => {
+    const next = new Set(subBomsAbertos)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    setSubBomsAbertos(next)
+  }
 
   const tree = useMemo(() => montarArvore(bom, items), [bom, items])
 
@@ -80,7 +91,10 @@ export default function BomTreeView({
     setExpanded(new Set(tree.nodes.map((n) => n.item.id)))
   }
 
-  const recolherTodos = () => setExpanded(new Set())
+  const recolherTodos = () => {
+    setExpanded(new Set())
+    setSubBomsAbertos(new Set())
+  }
 
   const renderNode = (node: TreeNode) => {
     const { item, children, depth } = node
@@ -92,7 +106,7 @@ export default function BomTreeView({
     const podeEditar = Boolean(onQuantidadeChange || onCustoChange)
     const ehRaiz = depth === 0
     // Sub-BOM: o código é o SKU raiz de outro BOM (referência aninhada) — a
-    // árvore mostra o badge e o custo vem da sub-lista, não de filhos locais.
+    // árvore mostra o badge "sub-BOM" e o custo vem da sub-lista, não de filhos locais.
     const skuNorm = (item.codigo || '').trim().toUpperCase()
     const ehSubBomRef =
       !!contextoCusto &&
@@ -100,6 +114,7 @@ export default function BomTreeView({
       !!skuNorm &&
       contextoCusto.itensPorSku.has(skuNorm) &&
       contextoCusto.itensPorSku.get(skuNorm) !== items
+    const subAberto = ehSubBomRef && subBomsAbertos.has(item.id)
 
     return (
       <div key={item.id}>
@@ -130,13 +145,23 @@ export default function BomTreeView({
             {labelTipoItem(item.item_tipo)}
           </Badge>
           {ehSubBomRef && (
-            <Badge
-              variant="outline"
-              className="text-[10px] whitespace-nowrap shrink-0 bg-sky-500/10 text-sky-700 dark:text-sky-400 border-sky-500/30"
-              title={`Sub-BOM vinculado — custo da sub-lista: ${formatBRL(custoUnit)}`}
+            <button
+              type="button"
+              onClick={() => toggleSubBom(item.id)}
+              className="rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500"
+              title={
+                subAberto
+                  ? 'Recolher sub-lista do BOM vinculado'
+                  : 'Expandir a lista de materiais do sub-BOM (conferência)'
+              }
             >
-              sub-BOM
-            </Badge>
+              <Badge
+                variant="outline"
+                className="text-[10px] whitespace-nowrap shrink-0 bg-sky-500/10 text-sky-700 dark:text-sky-400 border-sky-500/30 cursor-pointer hover:bg-sky-500/20"
+              >
+                {subAberto ? '▾ sub-BOM' : '▸ sub-BOM'}
+              </Badge>
+            </button>
           )}
 
           {/* Código */}
@@ -222,12 +247,24 @@ export default function BomTreeView({
           )}
         </div>
 
+        {/* Sub-lista do BOM vinculado (expansão somente leitura, com rota de ciclo) */}
+        {subAberto && contextoCusto && (
+          <SubBomRows
+            sku={skuNorm}
+            contextoCusto={contextoCusto}
+            baseDepth={depth + 1}
+            cadeia={new Set([skuNorm])}
+            expandedSub={subBomsAbertos}
+            toggleSub={toggleSubBom}
+            prefixo={`sub-${item.id}/`}
+          />
+        )}
+
         {/* Filhos */}
         {temFilhos && aberto && children.map(renderNode)}
       </div>
     )
   }
-
   return (
     <div>
       <div className="flex items-center gap-3 px-3 py-2 bg-muted/30 border-b border-border text-xs">
