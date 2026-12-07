@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-02T14:22:17.521Z",
+  "generatedAt": "2026-12-07T11:51:14.813Z",
   "collections": [
     {
       "name": "users",
@@ -1074,7 +1074,8 @@
       ],
       "indexes": [
         "CREATE INDEX idx_clientes_criador ON clientes (criador)",
-        "CREATE INDEX idx_clientes_razao ON clientes (razao_social)"
+        "CREATE INDEX idx_clientes_razao ON clientes (razao_social)",
+        "CREATE INDEX `idx_clientes_contato` ON `clientes` (contato)"
       ]
     },
     {
@@ -1989,7 +1990,7 @@
       "indexes": [
         "CREATE INDEX idx_comissoes_vendedor ON comissoes (vendedor)",
         "CREATE INDEX idx_comissoes_status ON comissoes (status)",
-        "CREATE INDEX idx_comissoes_proposta ON comissoes (proposta)"
+        "CREATE INDEX `idx_comissoes_proposta` ON `comissoes` (proposta)"
       ]
     },
     {

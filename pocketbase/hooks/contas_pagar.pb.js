@@ -91,31 +91,45 @@ onRecordUpdate('ordens_compra', (e) => {
     }
 
     // ---------------- itens agrupados por fornecedor ------------------------
-    const itens = app.findRecordsByFilter(
-      'ordem_compra_itens',
-      "ordem_id = '" + rec.id + "'",
-      'codigo',
-      500,
-      0,
-    )
-    if (itens.length === 0) {
-      console.log('[FINANCEIRO] Ordem ' + rec.id + ' sem itens — conta a pagar não gerada.')
-      return
+    // Processamento em lotes com limite razoável (100 por lote em vez de 500 de uma vez)
+    const porFornecedor = {} // nome -> { total, codigo, descricao, categoria }
+    const loteTamItens = 100
+    let offsetItens = 0
+    let totalItensLidos = 0
+    const filtroOrdemItens = "ordem_id = '" + rec.id + "'"
+
+    while (true) {
+      const loteItens = app.findRecordsByFilter(
+        'ordem_compra_itens',
+        filtroOrdemItens,
+        'codigo',
+        loteTamItens,
+        offsetItens,
+      )
+      if (!loteItens || loteItens.length === 0) break
+
+      for (let i = 0; i < loteItens.length; i++) {
+        const it = loteItens[i]
+        const forn = (it.getString('fornecedor') || 'Fornecedor Não Definido').trim()
+        if (!porFornecedor[forn]) {
+          porFornecedor[forn] = {
+            total: 0,
+            codigo: it.getString('codigo') || '',
+            descricao: it.getString('descricao') || '',
+            categoria: it.getString('categoria') || 'Insumos',
+          }
+        }
+        porFornecedor[forn].total += it.getFloat('custo_total') || 0
+        totalItensLidos++
+      }
+
+      if (loteItens.length < loteTamItens) break
+      offsetItens += loteTamItens
     }
 
-    const porFornecedor = {} // nome -> { total, codigo, descricao, categoria }
-    for (let i = 0; i < itens.length; i++) {
-      const it = itens[i]
-      const forn = (it.getString('fornecedor') || 'Fornecedor Não Definido').trim()
-      if (!porFornecedor[forn]) {
-        porFornecedor[forn] = {
-          total: 0,
-          codigo: it.getString('codigo') || '',
-          descricao: it.getString('descricao') || '',
-          categoria: it.getString('categoria') || 'Insumos',
-        }
-      }
-      porFornecedor[forn].total += it.getFloat('custo_total') || 0
+    if (totalItensLidos === 0) {
+      console.log('[FINANCEIRO] Ordem ' + rec.id + ' sem itens — conta a pagar não gerada.')
+      return
     }
 
     const vencimento = new Date(Date.now() + prazoDias * 24 * 60 * 60 * 1000)

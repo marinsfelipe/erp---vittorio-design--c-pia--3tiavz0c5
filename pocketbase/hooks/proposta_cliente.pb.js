@@ -59,16 +59,27 @@ routerAdd('GET', '/backend/v1/custom/propostas/{id}/para-cliente', (e) => {
   }
 
   // --------------------------------- itens ---------------------------------
-  // 1 listagem única (sem rajada de requests por item).
+  // Busca em lotes paginados com limite razoável (evita carregar tudo de uma só vez).
   let itensRecs = []
   try {
-    itensRecs = app.findRecordsByFilter(
-      'proposta_items',
-      'proposta_id = "' + String(id || '').replace(/"/g, '\\"') + '"',
-      'created,sku',
-      0,
-      0,
-    )
+    const loteTam = 100
+    let offset = 0
+    const filtroItens = 'proposta_id = "' + String(id || '').replace(/"/g, '\\"') + '"'
+    while (true) {
+      const lote = app.findRecordsByFilter(
+        'proposta_items',
+        filtroItens,
+        'created,sku',
+        loteTam,
+        offset,
+      )
+      if (!lote || lote.length === 0) break
+      for (let i = 0; i < lote.length; i++) {
+        itensRecs.push(lote[i])
+      }
+      if (lote.length < loteTam) break
+      offset += loteTam
+    }
   } catch (_) {
     itensRecs = []
   }

@@ -9,20 +9,23 @@
  * Índices não-únicos: col.addIndex(name, unique=false, colunas, where).
  */
 
-migrate((app) => {
-  const clientes = app.findCollectionByNameOrId('clientes')
-  clientes.addIndex('idx_clientes_contato', false, 'contato', '')
-  app.save(clientes)
+migrate(
+  (app) => {
+    const clientes = app.findCollectionByNameOrId('clientes')
+    clientes.addIndex('idx_clientes_contato', false, 'contato', '')
+    app.save(clientes)
 
-  const comissoes = app.findCollectionByNameOrId('comissoes')
-  comissoes.addIndex('idx_comissoes_proposta', false, 'proposta', '')
-  app.save(comissoes)
-}, (app) => {
-  const clientes = app.findCollectionByNameOrId('clientes')
-  clientes.removeIndex('idx_clientes_contato')
-  app.save(clientes)
+    const comissoes = app.findCollectionByNameOrId('comissoes')
+    comissoes.addIndex('idx_comissoes_proposta', false, 'proposta', '')
+    app.save(comissoes)
+  },
+  (app) => {
+    const clientes = app.findCollectionByNameOrId('clientes')
+    clientes.removeIndex('idx_clientes_contato')
+    app.save(clientes)
 
-  const comissoes = app.findCollectionByNameOrId('comissoes')
-  comissoes.removeIndex('idx_comissoes_proposta')
-  app.save(comissoes)
-})
+    const comissoes = app.findCollectionByNameOrId('comissoes')
+    comissoes.removeIndex('idx_comissoes_proposta')
+    app.save(comissoes)
+  },
+)

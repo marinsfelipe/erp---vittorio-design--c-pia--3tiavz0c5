@@ -170,22 +170,39 @@ routerAdd(
       const inicio = new Date(mesAtual + '-01T00:00:00Z')
       inicio.setUTCMonth(inicio.getUTCMonth() - 12)
       const mesInicio = inicio.toISOString().slice(0, 7)
-      // Faturamentos 'emitido' dos 12 meses FECHADOS anteriores (1 listagem
-      // única — sem rajada de requests). Exclui o próprio registro.
+      // Faturamentos 'emitido' dos 12 meses FECHADOS anteriores com filtro
+      // por data_emissao e limite por página (100 por lote em vez de carregar tudo sem filtro).
+      // Exclui o próprio registro.
       const receitas = []
       try {
-        const lista = app.findRecordsByFilter(
-          'faturamentos',
-          "status = 'emitido'",
-          '-data_emissao',
-          0,
-          0,
-        )
-        for (const f of lista) {
-          if (f.id === fat.id) continue
-          const mes = (f.getString('data_emissao') || '').slice(0, 7)
-          if (!mes || mes >= mesAtual || mes < mesInicio) continue
-          receitas.push(f.getFloat('valor_total') || 0)
+        const dataMinima = mesInicio + '-01'
+        const dataMaxima = mesAtual + '-01'
+        const filtroPeriodo =
+          "status = 'emitido' && data_emissao >= '" +
+          dataMinima +
+          "' && data_emissao < '" +
+          dataMaxima +
+          "'"
+        const loteTamFat = 100
+        let offsetFat = 0
+        while (true) {
+          const lista = app.findRecordsByFilter(
+            'faturamentos',
+            filtroPeriodo,
+            '-data_emissao',
+            loteTamFat,
+            offsetFat,
+          )
+          if (!lista || lista.length === 0) break
+          for (let i = 0; i < lista.length; i++) {
+            const f = lista[i]
+            if (f.id === fat.id) continue
+            const mes = (f.getString('data_emissao') || '').slice(0, 7)
+            if (!mes || mes >= mesAtual || mes < mesInicio) continue
+            receitas.push(f.getFloat('valor_total') || 0)
+          }
+          if (lista.length < loteTamFat) break
+          offsetFat += loteTamFat
         }
       } catch (_) {}
 

@@ -80,22 +80,51 @@ onRecordUpdate('faturamentos', (e) => {
     const condicaoLower = (condicaoTexto || '').toLowerCase()
 
     // ---------------- prazos configuráveis (coleção parametros) -------------
-    function prazoDias(chave, padrao) {
-      try {
-        const p = app.findFirstRecordByData('parametros', 'chave', chave)
-        if (!p) return padrao
-        const v = p.getFloat('valor_percentual')
-        return v > 0 ? v : padrao
-      } catch (_) {
-        return padrao
+    // Busca todas as chaves de parâmetros necessárias em uma única consulta
+    const chavesParametros = [
+      'financeiro_condicao_avista',
+      'financeiro_condicao_30',
+      'financeiro_condicao_60',
+      'financeiro_condicao_90',
+      'financeiro_condicao_120',
+    ]
+    const mapaParametros = new Map()
+    try {
+      const filtroParams =
+        'chave IN (' +
+        chavesParametros
+          .map(function (c) {
+            return "'" + c.replace(/'/g, "''") + "'"
+          })
+          .join(',') +
+        ')'
+      const paramsRecs = app.findRecordsByFilter(
+        'parametros',
+        filtroParams,
+        '',
+        chavesParametros.length,
+        0,
+      )
+      for (let i = 0; i < paramsRecs.length; i++) {
+        const pr = paramsRecs[i]
+        mapaParametros.set(pr.getString('chave'), pr.getFloat('valor_percentual'))
       }
+    } catch (_) {}
+
+    function obterPrazoDias(chave, padrao) {
+      if (mapaParametros.has(chave)) {
+        const v = mapaParametros.get(chave)
+        return typeof v === 'number' && v > 0 ? v : padrao
+      }
+      return padrao
     }
+
     const DIAS = {
-      avista: prazoDias('financeiro_condicao_avista', 0),
-      d30: prazoDias('financeiro_condicao_30', 30),
-      d60: prazoDias('financeiro_condicao_60', 60),
-      d90: prazoDias('financeiro_condicao_90', 90),
-      d120: prazoDias('financeiro_condicao_120', 120),
+      avista: obterPrazoDias('financeiro_condicao_avista', 0),
+      d30: obterPrazoDias('financeiro_condicao_30', 30),
+      d60: obterPrazoDias('financeiro_condicao_60', 60),
+      d90: obterPrazoDias('financeiro_condicao_90', 90),
+      d120: obterPrazoDias('financeiro_condicao_120', 120),
     }
 
     // ------------------- interpretar a condição ------------------------------

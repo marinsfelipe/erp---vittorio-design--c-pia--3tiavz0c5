@@ -194,10 +194,8 @@ routerAdd(
       let erros = 0
 
       for (let i = 0; i < alvos.length; i++) {
-        let atual = null
-        try {
-          atual = app.findRecordById('boms', alvos[i].id)
-        } catch (_) {
+        const atual = alvos[i]
+        if (!atual) {
           processados++
           continue
         }
