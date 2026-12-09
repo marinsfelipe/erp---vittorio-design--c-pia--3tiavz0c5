@@ -184,6 +184,7 @@ onRecordUpdate('faturamentos', (e) => {
 
     // ------------------------- gerar as parcelas -----------------------------
     const formaDefault = condicaoTexto || 'À vista'
+    let somaJaParcelada = 0
     for (let i = 0; i < parcelas.length; i++) {
       const p = parcelas[i]
       const venc = new Date(emissao.getTime() + p.dias * 24 * 60 * 60 * 1000)

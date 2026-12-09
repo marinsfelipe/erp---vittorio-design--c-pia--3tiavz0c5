@@ -84,25 +84,24 @@ routerAdd(
       return null
     }
 
-    function textoDoProduto(app, rec) {
+    // Itens já carregados em memória (mapa bom_id -> lista de bom_items)
+    function textoDoProduto(rec, itensPorBom) {
       var partes = [
         rec.getString('nome') || '',
         rec.getString('descricao') || '',
         rec.getString('categoria') || '',
       ]
-      try {
-        var itens = app.findRecordsByFilter('bom_items', "bom_id = '" + rec.id + "'", '', 1000, 0)
-        for (var i = 0; i < itens.length; i++) {
-          partes.push(itens[i].getString('codigo') || '')
-          partes.push(itens[i].getString('descricao') || '')
-          partes.push(itens[i].getString('categoria') || '')
-        }
-      } catch (_) {}
+      var itens = itensPorBom.get(rec.id) || []
+      for (var i = 0; i < itens.length; i++) {
+        partes.push(itens[i].getString('codigo') || '')
+        partes.push(itens[i].getString('descricao') || '')
+        partes.push(itens[i].getString('categoria') || '')
+      }
       return partes.filter(Boolean).join(' | ')
     }
 
-    function classificar(app, rec) {
-      var casou = casar(textoDoProduto(app, rec))
+    function classificar(app, rec, itensPorBom) {
+      var casou = casar(textoDoProduto(rec, itensPorBom))
       rec.set('ncm_sugerido', '')
       rec.set('ncm_confianca', '')
       rec.set('ncm_classificado_em', new Date().toISOString())
@@ -187,6 +186,44 @@ routerAdd(
     }
 
     const processarLote = function () {
+      // Itens de TODOS os BOMs alvos em uma única listagem paginada (filtro por
+      // bom_id IN [...]), agrupados em memória — sem consulta por produto.
+      const itensPorBom = new Map()
+      try {
+        const idsAlvos = alvos.map(function (a) {
+          return a.id
+        })
+        const filtroItens =
+          'bom_id IN (' +
+          idsAlvos
+            .map(function (id) {
+              return "'" + String(id).replace(/'/g, "''") + "'"
+            })
+            .join(',') +
+          ')'
+        const PAGINA = 1000
+        let offset = 0
+        while (true) {
+          const pagina = app.findRecordsByFilter(
+            'bom_items',
+            filtroItens,
+            'created',
+            PAGINA,
+            offset,
+          )
+          for (let k = 0; k < pagina.length; k++) {
+            const it = pagina[k]
+            const bid = it.getString('bom_id') || ''
+            if (!itensPorBom.has(bid)) itensPorBom.set(bid, [])
+            itensPorBom.get(bid).push(it)
+          }
+          if (pagina.length < PAGINA) break
+          offset += PAGINA
+        }
+      } catch (errItens) {
+        console.log('[NCM] Falha ao carregar itens dos BOMs: ' + String(errItens))
+      }
+
       let processados = 0
       let classificados = 0
       let semRegra = 0
@@ -206,7 +243,7 @@ routerAdd(
           continue
         }
         try {
-          const r = classificar(app, atual)
+          const r = classificar(app, atual, itensPorBom)
           if (r === 'classificados') classificados++
           else semRegra++
         } catch (errR) {
@@ -214,15 +251,18 @@ routerAdd(
           erros++
         }
         processados++
-        try {
-          prog.set('processados', processados)
-          prog.set('auto_alta', classificados)
-          prog.set('sugestoes', manuais)
-          prog.set('sem_sugestao', semRegra)
-          prog.set('erros', erros)
-          prog.set('mensagem', 'Processando... ' + processados + '/' + total + ' produto(s)')
-          app.save(prog)
-        } catch (_) {}
+        // Progresso gravado a cada 50 produtos (e o estado final é gravado ao fim)
+        if (processados % 50 === 0) {
+          try {
+            prog.set('processados', processados)
+            prog.set('auto_alta', classificados)
+            prog.set('sugestoes', manuais)
+            prog.set('sem_sugestao', semRegra)
+            prog.set('erros', erros)
+            prog.set('mensagem', 'Processando... ' + processados + '/' + total + ' produto(s)')
+            app.save(prog)
+          } catch (_) {}
+        }
       }
 
       try {
