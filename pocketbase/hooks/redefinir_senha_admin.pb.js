@@ -188,7 +188,33 @@ routerAdd('POST', '/backend/v1/custom/admin/redefinir-senha', (e) => {
       })
     }
 
-    // 5. Definir a nova senha e salvar no banco via $app.save (sem validar oldPassword)
+    // 5. Somente superusuário pode redefinir a senha de outro administrador.
+    if (!isSuperuser) {
+      let alvoEhAdmin = (targetUser.getString('perfil') || '') === 'admin'
+      if (!alvoEhAdmin) {
+        // Sem registro encontrado a consulta retorna lista vazia; erro de consulta cai no catch (500).
+        const perfisAlvo = $app.findRecordsByFilter(
+          'usuarios_perfil',
+          'user = {:uid}',
+          '-created',
+          1,
+          0,
+          { uid: targetUserId },
+        )
+        if (perfisAlvo && perfisAlvo.length > 0) {
+          alvoEhAdmin = (perfisAlvo[0].getString('perfil') || '') === 'admin'
+        }
+      }
+      if (alvoEhAdmin) {
+        return e.json(403, {
+          code: 403,
+          message:
+            'Acesso negado. Apenas superusuários podem redefinir a senha de um administrador.',
+        })
+      }
+    }
+
+    // 6. Definir a nova senha e salvar no banco via $app.save (sem validar oldPassword)
     targetUser.setPassword(novaSenha)
     $app.save(targetUser)
 

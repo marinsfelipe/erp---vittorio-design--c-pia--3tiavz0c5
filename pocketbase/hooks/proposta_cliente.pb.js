@@ -57,6 +57,10 @@ routerAdd('GET', '/backend/v1/custom/propostas/{id}/para-cliente', (e) => {
   if (perfil === 'vendedor' && criadorId !== auth.id) {
     return e.json(403, { error: 'Você só pode gerar o documento das suas próprias propostas.' })
   }
+  // Acesso só para administrador ou para o criador da proposta; qualquer outro perfil é negado.
+  if (perfil !== 'admin' && criadorId !== auth.id) {
+    return e.json(403, { error: 'Você só pode gerar o documento das suas próprias propostas.' })
+  }
 
   // --------------------------------- itens ---------------------------------
   // Busca em lotes paginados com limite razoável (evita carregar tudo de uma só vez).
